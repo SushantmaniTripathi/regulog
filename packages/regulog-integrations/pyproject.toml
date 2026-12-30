@@ -75,7 +75,7 @@ adk = [
     "google-adk>=2; python_version >= '3.11'",
 ]
 mcp-client = [
-    "mcp>=2.3,<3; python_version >= '3.10'",
+    "mcp>=2.4,<3; python_version >= '3.11'",
 ]
 all = [
     "google-adk>=2; python_version >= '3.11'",
