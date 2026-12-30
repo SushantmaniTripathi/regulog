@@ -9,8 +9,9 @@ blocked or escalated call does not, and the client gets a `CallToolResult` with
 
 !!! warning
     The MCP Python SDK marks client middleware as **provisional**: it may change
-    in a 2.x minor release. This adapter pins the tested range `mcp>=2.3,<3` (the
-    `mcp-client` extra, Python 3.10+ because `mcp` 2.3 needs 3.10).
+    in a 2.x minor release. `Client` middleware was added in `mcp` 2.4, which
+    needs Python 3.11+. This adapter pins the tested range `mcp>=2.4,<3` (the
+    `mcp-client` extra, Python 3.11+).
 
 Source: [`regulog_integrations/mcp_client.py`](https://github.com/esploro-group/regulog/blob/main/packages/regulog-integrations/src/regulog_integrations/mcp_client.py).
 
