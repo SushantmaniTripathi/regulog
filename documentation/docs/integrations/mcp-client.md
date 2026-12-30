@@ -10,7 +10,7 @@ blocked or escalated call does not, and the client gets a `CallToolResult` with
 !!! warning
     The MCP Python SDK marks client middleware as **provisional**: it may change
     in a 2.x minor release. This adapter pins the tested range `mcp>=2.3,<3` (the
-    `mcp-client` extra).
+    `mcp-client` extra, Python 3.10+ because `mcp` 2.3 needs 3.10).
 
 Source: [`regulog_integrations/mcp_client.py`](https://github.com/esploro-group/regulog/blob/main/packages/regulog-integrations/src/regulog_integrations/mcp_client.py).
 
@@ -96,13 +96,18 @@ Proof ID: REGULOG-...
 - `describe(tool_name, arguments)` returns the scenario to check. Without it the
   middleware uses the string `scenario` argument, or falls back to the tool name
   and JSON arguments (the same default as `RegulogToolGuard`).
-- `tools` limits the check to the named tools; others run unchecked. By default
-  every tool is checked.
+- `tools` limits the check to the named tools. **Unlisted tools are not checked**
+  and run without regulog. By default (`tools=None`) every tool is checked.
 - `proof_dir` writes a proof record per checked call with `write_proof`. The
   record's inputs hold the tool name and the SHA-256 of the arguments' canonical
   JSON (`regulog_core.provenance.canonical_json`: sorted keys, compact
   separators, `ensure_ascii=False`), never the raw arguments. `verify_record`
   checks the stored record's `record_sha256`.
+
+!!! warning
+    Setting `tools` turns the adapter into a **deny-list-free allow-list**: any
+    tool you leave out runs unchecked. This is the one place the adapter does not
+    fail closed, so only use `tools` when you mean to let the rest through.
 
 ## Tests
 
