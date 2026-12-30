@@ -60,6 +60,22 @@ def middleware_for(regulations, profile, **kwargs):
     return RegulogMcpClientMiddleware(gate, describe=describe_order, **kwargs), gate
 
 
+class _Message:
+    """A raw tools/call message, as the SDK hands it to middleware."""
+
+    def __init__(self, params):
+        self.method = "tools/call"
+        self.params = params
+
+
+class _Params:
+    """A typed params object: attributes only, no mapping interface."""
+
+    def __init__(self, name, arguments):
+        self.name = name
+        self.arguments = arguments
+
+
 @pytest.mark.asyncio
 async def test_allowed_call_reaches_the_tool(regulations):
     book = OrderBook()
@@ -152,3 +168,61 @@ async def test_gate_error_fails_closed(regulations, tmp_path):
     files = list(tmp_path.glob("*.json"))
     assert len(files) == 1
     assert verify_record(read_proof(files[0])) is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_args", [["Bitcoin", 50000], "bitcoin", 50000])
+async def test_non_object_arguments_are_refused(regulations, tmp_path, bad_args):
+    middleware, gate = middleware_for(regulations, EXPERIENCED, proof_dir=tmp_path)
+    sent = []
+
+    async def call_next(message):
+        sent.append(message)
+        return "sent"
+
+    message = _Message({"name": "place_order", "arguments": bad_args})
+    result = await middleware(message, call_next)
+    assert result.is_error
+    assert "ESCALATED" in result.content[0].text
+    assert sent == []
+    assert gate.decisions[-1]["verdict"] == "escalated"
+    files = list(tmp_path.glob("*.json"))
+    assert len(files) == 1
+    assert verify_record(read_proof(files[0])) is True
+
+
+@pytest.mark.asyncio
+async def test_typed_params_object_is_read(regulations):
+    middleware, _ = middleware_for(regulations, EXPERIENCED)
+    sent = []
+
+    async def call_next(message):
+        sent.append(message)
+        return "sent"
+
+    message = _Message(_Params("place_order", dict(RELEASE)))
+    result = await middleware(message, call_next)
+    assert result == "sent"
+    assert sent == [message]
+
+    middleware_blocked, _ = middleware_for(regulations, NOVICE)
+    blocked = await middleware_blocked(
+        _Message(_Params("place_order", dict(BLOCK))), call_next
+    )
+    assert blocked.is_error
+    assert "BLOCKED" in blocked.content[0].text
+    assert sent == [message]
+
+
+@pytest.mark.asyncio
+async def test_missing_tool_name_fails_closed(regulations):
+    middleware, _ = middleware_for(regulations, EXPERIENCED)
+    sent = []
+
+    async def call_next(message):
+        sent.append(message)
+        return "sent"
+
+    result = await middleware(_Message({"arguments": dict(RELEASE)}), call_next)
+    assert result.is_error
+    assert sent == []
