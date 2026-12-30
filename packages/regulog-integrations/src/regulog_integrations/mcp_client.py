@@ -8,7 +8,8 @@ it and the client gets a ``CallToolResult`` with ``isError`` set, citing the
 rules that fired and the proof ID.
 
 The SDK marks client middleware as provisional: it may change in a 2.x minor
-release. This adapter pins the tested range ``mcp>=2.3,<3``.
+release. Client middleware was added in ``mcp`` 2.4, which needs Python 3.11+.
+This adapter pins the tested range ``mcp>=2.4,<3``.
 
 From the regulog checkout root:
 ``uv sync --frozen --package regulog-integrations --extra mcp-client``
@@ -37,7 +38,7 @@ except ImportError:
 MCP_AVAILABLE = MCP_CLIENT_AVAILABLE
 
 _INSTALL_HINT = (
-    "mcp>=2.3 is not installed. From the regulog checkout root, run: "
+    "mcp>=2.4 is not installed. From the regulog checkout root, run: "
     "uv sync --frozen --package regulog-integrations --extra mcp-client"
 )
 
