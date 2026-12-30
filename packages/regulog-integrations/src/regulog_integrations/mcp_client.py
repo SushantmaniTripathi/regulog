@@ -20,7 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Callable, Collection, Dict, Mapping, Optional, Union
+from typing import Any, Callable, Collection, Dict, Mapping, Optional, Tuple, Union
 
 from regulog_core import ClientProfile, ComplianceVerifier
 from regulog_core.provenance import canonical_json, make_proof_record, write_proof
@@ -53,6 +53,33 @@ def arguments_sha256(arguments: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical_json(arguments).encode("utf-8")).hexdigest()
 
 
+def _read_call_params(params: Any) -> Tuple[str, Any]:
+    """Read ``(name, arguments)`` from a ``tools/call`` params value.
+
+    The SDK may hand over a mapping or a typed params object; both are read here
+    so a bad shape raises inside the middleware's fail-closed block. Raises
+    ``TypeError`` when there is no tool name.
+    """
+    data: Any = params
+    if not isinstance(params, Mapping):
+        dump = getattr(params, "model_dump", None)
+        if callable(dump):
+            data = dump()
+        elif params is not None:
+            return _check_name(getattr(params, "name", None)), getattr(params, "arguments", None)
+        else:
+            data = {}
+    if not isinstance(data, Mapping):
+        raise TypeError("params must be a mapping or a model")
+    return _check_name(data.get("name")), data.get("arguments")
+
+
+def _check_name(name: Any) -> str:
+    if not isinstance(name, str) or not name:
+        raise TypeError("tools/call has no tool name")
+    return name
+
+
 class RegulogMcpClientMiddleware:
     """Client middleware that checks each ``tools/call`` with regulog.
 
@@ -66,7 +93,8 @@ class RegulogMcpClientMiddleware:
       returns a ``CallToolResult`` with ``is_error=True`` and the verdict text
       (rule IDs, citations and proof ID). Escalation says a person has to
       decide.
-    * An exception in describing or checking the call fails closed with the
+    * Arguments that are not a JSON object, params that cannot be read, and any
+      exception in describing or checking the call all fail closed with the
       same refusal.
 
     ``describe(tool_name, arguments)`` returns the scenario to verify; without
@@ -141,13 +169,17 @@ class RegulogMcpClientMiddleware:
     async def __call__(self, message: Any, call_next: Callable[[Any], Any]) -> Any:
         if getattr(message, "method", None) != "tools/call":
             return await call_next(message)
-        params = getattr(message, "params", None) or {}
-        name = str(params.get("name") or "")
-        raw_args = params.get("arguments") or {}
-        args: Dict[str, Any] = dict(raw_args) if isinstance(raw_args, Mapping) else {}
-        if self.tools is not None and name not in self.tools:
-            return await call_next(message)
+        name = ""
+        args: Dict[str, Any] = {}
         try:
+            name, raw_args = _read_call_params(getattr(message, "params", None))
+            if self.tools is not None and name not in self.tools:
+                return await call_next(message)
+            if raw_args is None:
+                raw_args = {}
+            if not isinstance(raw_args, Mapping):
+                raise TypeError("arguments must be a JSON object")
+            args = dict(raw_args)
             scenario = self._scenario(name, args)
             payload = await self.gate.acheck(scenario, args.get("client_profile"))
         except Exception as exc:  # fail closed
