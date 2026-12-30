@@ -1,7 +1,7 @@
 """Unit tests for the MCP Python SDK v2 client middleware (#129).
 
 Offline, with the SDK's in-process ``Client(server)`` and a tiny ``MCPServer``
-exposing a ``place_order`` tool. Skipped when mcp>=2.3 is not installed.
+exposing a ``place_order`` tool. Skipped when mcp>=2.4 is not installed.
 """
 
 import hashlib
@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-pytest.importorskip("mcp.server.mcpserver", reason="mcp>=2.3 (v2) is not installed")
+pytest.importorskip("mcp.server.mcpserver", reason="mcp>=2.4 (v2) is not installed")
 
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
