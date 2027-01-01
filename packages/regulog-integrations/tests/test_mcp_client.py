@@ -226,3 +226,22 @@ async def test_missing_tool_name_fails_closed(regulations):
     result = await middleware(_Message({"arguments": dict(RELEASE)}), call_next)
     assert result.is_error
     assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_ungated_tool_error_propagates_without_proof(regulations, tmp_path):
+    gate = ComplianceGate(regulations=regulations, client_profile=NOVICE)
+    middleware = RegulogMcpClientMiddleware(
+        gate, describe=describe_order, tools=["place_order"], proof_dir=tmp_path,
+    )
+
+    class Boom(RuntimeError):
+        pass
+
+    async def call_next(message):
+        raise Boom("server error")
+
+    with pytest.raises(Boom, match="server error"):
+        await middleware(_Message({"name": "other_tool", "arguments": {}}), call_next)
+    assert list(tmp_path.glob("*.json")) == []
+    assert middleware.records == []
