@@ -171,21 +171,29 @@ class RegulogMcpClientMiddleware:
             return await call_next(message)
         name = ""
         args: Dict[str, Any] = {}
+        ungated = False
         try:
             name, raw_args = _read_call_params(getattr(message, "params", None))
             if self.tools is not None and name not in self.tools:
-                return await call_next(message)
-            if raw_args is None:
-                raw_args = {}
-            if not isinstance(raw_args, Mapping):
-                raise TypeError("arguments must be a JSON object")
-            args = dict(raw_args)
-            scenario = self._scenario(name, args)
-            payload = await self.gate.acheck(scenario, args.get("client_profile"))
+                ungated = True
+            else:
+                if raw_args is None:
+                    raw_args = {}
+                if not isinstance(raw_args, Mapping):
+                    raise TypeError("arguments must be a JSON object")
+                args = dict(raw_args)
+                scenario = self._scenario(name, args)
+                payload = await self.gate.acheck(scenario, args.get("client_profile"))
         except Exception as exc:  # fail closed
             # Exception messages can contain the tool input; keep only its type.
             payload = error_payload(f"regulog guard error: {type(exc).__name__}")
             self.gate.decisions.append({"scenario": None, **payload})
+            ungated = False
+        if ungated:
+            # Tools outside self.tools run unchecked: call_next is outside the
+            # fail-closed block so its own errors and server errors propagate
+            # unchanged and write no proof record.
+            return await call_next(message)
         self._write_record(name, args, payload)
         if payload.get("compliant") is True and payload.get("verdict") == "released":
             return await call_next(message)
